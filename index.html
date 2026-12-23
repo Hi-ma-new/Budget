@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monthly Budget</title>
+<meta name="claude:search" content="A phone budget widget for tracking monthly spending in rupees. Log chai and food with one tap, see a daily safe-to-spend figure, and get a red alert at 80% of budget. Dark with a lime accent.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="theme-color" content="#0B0D0E">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;--bg:#0B0D0E;--card:#14171A;--line:#252A2F;--text:#F1F4F2;--dim:#98A29D;--accent:#C7FF35;--red:#FF4D4F;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body.alert{--accent:#FF4D4F}
+main{max-width:460px;margin:auto;padding:16px 14px 90px;display:grid;gap:12px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:18px}h2{font-size:15px;margin-bottom:10px}
+.card{background:var(--card);border-radius:18px;padding:16px}
+#hero{border:2px solid var(--accent);border-radius:26px;padding:20px}
+#safe{font-size:clamp(46px,17vw,76px);font-weight:800;letter-spacing:-.03em;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.1;overflow-wrap:anywhere}
+.dim{color:var(--dim);font-size:13px}
+#free{font-size:44px;font-weight:800;color:var(--accent)}
+#fixed{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;font-size:13px}
+#fixed li{justify-content:space-between}
+#badge{font-size:12px;font-weight:700;border:1px solid var(--accent);color:var(--accent);border-radius:99px;padding:3px 10px;margin-left:auto}
+#banner{display:none;background:var(--red);color:#160304;font-weight:800;padding:12px 14px;border-radius:14px}
+body.alert #banner{display:block}
+.bar{height:14px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}
+#fill{height:100%;background:var(--accent);transition:width .3s}
+button,input{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--line);min-height:46px}
+button{background:#1D2226;font-weight:700;cursor:pointer;touch-action:manipulation;padding:0 12px}
+button:active{transform:scale(.96)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input{background:var(--bg);padding:0 12px;width:100%;min-width:0;font-size:16px}
+.quick{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:6px;align-items:center;margin-top:8px}
+.quick span{font-weight:600;font-size:14px}
+.quick button{padding:0 2px;font-size:15px}
+form{display:grid;gap:8px}
+.primary{background:var(--accent);border-color:var(--accent);color:#0B0D0E}
+.icon{min-width:46px;font-size:20px}
+li{list-style:none;display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+.danger{color:var(--red);background:none}
+dialog{margin:auto;width:min(92vw,380px);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:20px}
+dialog::backdrop{background:#000b}
+dialog p{margin:6px 0 14px}
+#toast{position:fixed;left:14px;right:14px;bottom:0;margin:0 auto calc(14px + env(safe-area-inset-bottom,0px));max-width:430px;background:#F1F4F2;color:#0B0D0E;border-radius:14px;padding:8px 8px 8px 16px;font-weight:600}
+#toast[hidden]{display:none}
+#toast button{background:#0B0D0E;color:#F1F4F2}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <h1 id="month">Budget</h1>
+ <span id="badge" role="status">On track</span>
+ <button class="icon" id="gear" aria-label="Edit monthly budget">⚙</button>
+</header>
+<div id="banner" role="alert">⚠ 80%+ Budget Used — Slow Down!</div>
+<section class="card">
+ <div class="row"><h2>Fixed every month</h2><strong id="fixedTotal"></strong></div>
+ <ul id="fixed"></ul>
+</section>
+<section class="card">
+ <p>Money you can spend this month</p>
+ <div id="free"></div>
+ <p class="dim" id="freeNote"></p>
+</section>
+<section class="card" id="hero" aria-live="polite">
+ <p>Safe to Spend Today:</p>
+ <div id="safe">₹0</div>
+ <p class="dim" id="days"></p>
+</section>
+<section class="card">
+ <div class="row"><strong id="spent"></strong><span class="dim" id="pct"></span></div>
+ <div class="bar"><div id="fill"></div></div>
+ <div class="row dim"><span id="left"></span><span id="total"></span></div>
+</section>
+<section class="card">
+ <h2>Quick log</h2>
+ <div id="quick"></div>
+</section>
+<section class="card">
+ <h2>Custom amount</h2>
+ <form id="add">
+  <input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Amount (₹)" aria-label="Amount in rupees" required>
+  <input id="note" maxlength="60" placeholder="Note (optional)" aria-label="Note">
+  <button class="primary">Add expense</button>
+ </form>
+</section>
+<section class="card">
+ <div class="row"><h2>Today’s expenses</h2><span class="dim" id="today"></span></div>
+ <ul id="list"></ul>
+</section>
+<button class="danger" id="reset">Reset Month</button>
+<p class="dim" id="warn" hidden>This browser is blocking storage, so entries will be lost when you close the page.</p>
+</main>
+
+<dialog id="dlg">
+ <form method="dialog" id="dform">
+  <h2 id="dtitle"></h2>
+  <p class="dim" id="dtext"></p>
+  <input id="dinput" type="number" inputmode="decimal" min="0.01" step="0.01" aria-label="Amount in rupees">
+  <button class="primary" id="dok" value="ok"></button>
+  <button value="cancel" formnovalidate>Cancel</button>
+ </form>
+</dialog>
+<div id="toast" class="row" role="status" hidden><span id="tmsg"></span><button id="undo">Undo</button></div>
+
+<script>
+const $=id=>document.getElementById(id), KEY='budgetWidget.v1';
+let data={budget:17300,items:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items)&&s.budget>0)data=s}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('warn').hidden=false}}
+const rs=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const FIXED=[['Parents',6000],['RD',2000],['SIP',1000],['Emergency fund',1000],['Post Office RD',1000],['Mobile recharge',800],['Gym',1200],['Petrol',1200]];
+const FIXED_TOTAL=FIXED.reduce((t,f)=>t+f[1],0), PETROL=1200;
+$('fixedTotal').textContent=rs(FIXED_TOTAL);
+for(const [name,amt] of FIXED){const li=document.createElement('li'),n=document.createElement('span'),v=document.createElement('strong');n.textContent=name;v.textContent=rs(amt);li.append(n,v);$('fixed').append(li)}
+const round=n=>Math.round(n*100)/100;
+const sum=a=>round(a.reduce((t,i)=>t+i.amt,0));
+const inMonth=(t,now)=>{const d=new Date(t);return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()};
+
+function render(){
+ const now=new Date(), month=data.items.filter(i=>inMonth(i.t,now));
+ const today=month.filter(i=>new Date(i.t).getDate()===now.getDate());
+ const petrol=sum(month.filter(i=>i.cat==='Petrol'));
+ const spent=round(sum(month)-Math.min(petrol,PETROL));
+ const free=round(data.budget-FIXED_TOTAL), left=round(free-spent), pct=free>0?spent/free*100:100;
+ $('free').textContent=rs(Math.max(0,free));
+ $('freeNote').textContent=(free<0?'Fixed amounts are '+rs(-free)+' more than your budget. ':rs(data.budget)+' budget minus '+rs(FIXED_TOTAL)+' fixed. ');
+ const days=new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-now.getDate()+1;
+ const high=pct>=80;
+ document.body.classList.toggle('alert',high);
+ $('badge').textContent=left<0?'Over budget':high?'Slow down':'On track';
+ $('month').textContent=now.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+ $('safe').textContent=rs(Math.max(0,Math.floor(left/days)));
+ $('days').textContent=(left<0?'Over budget by '+rs(-left)+'. ':'')+days+(days===1?' day':' days')+' left, including today';
+ $('spent').textContent='Spent '+rs(spent);
+ $('pct').textContent=Math.floor(pct)+'% used';
+ $('fill').style.width=Math.min(100,pct)+'%';
+ $('left').textContent=(left<0?'Over '+rs(-left):'Left '+rs(left));
+ $('total').textContent='Spendable '+rs(Math.max(0,free));
+ $('today').textContent=rs(sum(today));
+ $('list').replaceChildren(...today.slice().reverse().map(i=>{
+  const li=document.createElement('li'),info=document.createElement('div'),sub=document.createElement('p'),b=document.createElement('strong'),x=document.createElement('button');
+  info.textContent=i.cat+(i.note?': '+i.note:'');
+  sub.className='dim';sub.textContent=new Date(i.t).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+  info.append(sub);b.textContent=rs(i.amt);
+  x.textContent='✕';x.className='icon';x.setAttribute('aria-label','Delete '+i.cat+' '+rs(i.amt));
+  x.onclick=()=>remove(i);
+  li.append(info,b,x);return li;
+ }));
+ if(!today.length){const li=document.createElement('li');li.className='dim';li.textContent='Nothing logged today. Tap an amount above to add one.';$('list').append(li)}
+}
+
+let timer,undoFn;
+function toast(msg,fn){undoFn=fn;$('tmsg').textContent=msg;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,5000)}
+$('undo').onclick=()=>{undoFn();save();render();$('toast').hidden=true};
+function add(cat,amt,note){
+ amt=round(Number(amt));if(!(amt>0))return;
+ const item={id:Date.now()+Math.random(),t:Date.now(),cat,amt,note:note||''};
+ data.items.push(item);save();render();
+ navigator.vibrate&&navigator.vibrate(15);
+ toast('Added '+rs(amt)+' for '+cat,()=>data.items=data.items.filter(i=>i.id!==item.id));
+}
+function remove(item){
+ data.items=data.items.filter(i=>i!==item);save();render();
+ toast('Deleted '+rs(item.amt),()=>{data.items.push(item);data.items.sort((a,b)=>a.t-b.t)});
+}
+
+let onOk;
+function ask(title,text,ok,value,fn){
+ $('dtitle').textContent=title;$('dtext').textContent=text;$('dok').textContent=ok;
+ const inp=$('dinput'),need=value!==null;
+ inp.hidden=!need;inp.disabled=!need;inp.required=need;inp.value=need?value:'';
+ onOk=fn;$('dlg').returnValue='';$('dlg').showModal();
+}
+$('dlg').onclose=()=>{if($('dlg').returnValue==='ok')onOk($('dinput').value)};
+
+[['Chai / Snacks','☕ Chai',20,50],['Food','🍛 Food',150,300]].forEach(([cat,label,a,b])=>{
+ const row=document.createElement('div');row.className='quick';
+ const name=document.createElement('span');name.textContent=label;row.append(name);
+ [a,b,0].forEach(v=>{
+  const btn=document.createElement('button');btn.textContent=v?rs(v):'Custom';
+  btn.setAttribute('aria-label',cat+' '+(v?rs(v):'custom amount'));
+  btn.onclick=()=>v?add(cat,v):ask(cat,'Enter the amount in rupees.','Add expense','',x=>add(cat,x));
+  row.append(btn);
+ });
+ $('quick').append(row);
+});
+
+$('add').onsubmit=e=>{e.preventDefault();add('Custom',$('amt').value,$('note').value.trim());e.target.reset();document.activeElement.blur()};
+$('gear').onclick=()=>ask('Monthly budget','Change it any time. It applies to this month and later ones.','Save budget',data.budget,v=>{if(Number(v)>0){data.budget=round(Number(v));save();render()}});
+$('reset').onclick=()=>ask('Reset this month?','All of this month’s expenses will be deleted. Your budget amount stays. This can’t be undone.','Delete this month’s expenses',null,()=>{const now=new Date();data.items=data.items.filter(i=>!inMonth(i.t,now));$('toast').hidden=true;save();render()});
+
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+setInterval(render,60000);
+render();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
